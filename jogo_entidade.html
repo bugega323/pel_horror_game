@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ENTIDADE — Terror em Primeira Pessoa</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #000; color: #e8e8e8;
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace; }
+  #canvas { position: absolute; inset: 0; z-index: 1; display: block; cursor: none; }
+  .overlay { position: absolute; inset: 0; z-index: 40; background: #020204;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; cursor: pointer; }
+  .overlay h1 { font-size: 56px; letter-spacing: 10px; color: #ff2222;
+    text-transform: uppercase; margin-bottom: 24px;
+    text-shadow: 0 0 10px #ff2222, 0 0 30px #ff2222; animation: piscar 1.4s infinite alternate; }
+  .overlay p { font-size: 17px; color: #bbb; line-height: 1.7; max-width: 600px;
+    margin-bottom: 34px; text-shadow: 1px 1px 0 #000; }
+  .btn { padding: 16px 40px; background: transparent; color: #ff2222;
+    border: 2px solid #ff2222; border-radius: 4px; font-size: 20px;
+    font-family: inherit; font-weight: bold; text-transform: uppercase;
+    cursor: pointer; transition: 0.2s; box-shadow: 0 0 12px rgba(255,34,34,0.35); }
+  .btn:hover { background: #ff2222; color: #000; box-shadow: 0 0 30px #ff2222; }
+  #hud { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 20;
+    pointer-events: none; padding: 24px; }
+  .status { position: absolute; top: 28px; left: 28px; width: 240px;
+    background: rgba(0,0,0,0.8); border: 1px solid #ff2222; border-radius: 6px;
+    padding: 16px; color: #ff6666; font-size: 14px;
+    box-shadow: 0 0 20px rgba(255,34,34,0.3); }
+  .status div { margin: 8px 0; display: flex; justify-content: space-between; }
+  .barra { width: 100%; height: 9px; background: #111; border: 1px solid #333;
+    margin-top: 5px; overflow: hidden; }
+  .enchimento { height: 100%; background: #ff2222; width: 0%; transition: width 0.2s; }
+  .velas { position: absolute; top: 28px; right: 28px; background: rgba(0,0,0,0.8);
+    border: 1px solid #ffaa00; border-radius: 6px; padding: 12px 16px;
+    color: #ffcc00; font-size: 14px; box-shadow: 0 0 18px rgba(255,170,0,0.25);
+    pointer-events: none; }
+  #legenda { pointer-events: none; position: absolute; bottom: 46px; left: 50%;
+    transform: translateX(-50%); color: #fff; font-size: 24px; font-weight: 900;
+    text-shadow: 2px 2px 0 #000, 0 0 10px #ff2222; opacity: 0; transition: opacity 0.3s;
+    text-align: center; max-width: 85%; z-index: 25; letter-spacing: 1px; }
+  #legenda.visivel { opacity: 1; }
+  #msg { pointer-events: none; position: absolute; top: 45%; left: 50%;
+    transform: translate(-50%, -50%); color: #ff2222; font-size: 48px;
+    font-weight: 900; letter-spacing: 5px; text-transform: uppercase;
+    opacity: 0; transition: opacity 0.25s; text-align: center;
+    text-shadow: 3px 3px 0 #000, 0 0 20px #ff2222; z-index: 30; }
+  #msg.visivel { opacity: 1; }
+  #final { position: absolute; inset: 0; z-index: 50; background: rgba(0,0,0,0.92);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; }
+  #final h2 { font-size: 64px; margin-bottom: 20px; text-transform: uppercase;
+    letter-spacing: 5px; text-shadow: 0 0 20px currentColor; }
+  #final p { font-size: 20px; color: #ccc; margin-bottom: 30px; max-width: 560px;
+    line-height: 1.6; text-shadow: 1px 1px 0 #000; }
+  #final .btn { margin-top: 8px; }
+  .sangue { position: absolute; inset: 0; z-index: 35; pointer-events: none;
+    background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><path d="M50 20 Q70 50 90 20 T130 20 Q150 50 170 20" fill="none" stroke="%234a0000" stroke-width="4"/></svg>');
+    opacity: 0; transition: opacity 0.5s; }
+  .sangue.ativo { opacity: 0.5; }
+  .static { position: absolute; inset: 0; z-index: 36; pointer-events: none;
+    opacity: 0; transition: opacity 0.3s;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,0,0,0.03) 2px, rgba(255,0,0,0.03) 4px);
+    background-size: 100% 4px; mix-blend-mode: overlay; }
+  .static.ativo { opacity: 0.35; }
+  .vignette { position: absolute; inset: 0; z-index: 38; pointer-events: none;
+    background: radial-gradient(circle, transparent 60%, #000 95%); opacity: 0; }
+  .vignette.pulso { opacity: 0.5; transition: opacity 0.15s; }
+  .crosshair { position: absolute; top: 50%; left: 50%; z-index: 15;
+    width: 14px; height: 14px; border: 2px solid #ff2222;
+    border-radius: 50%; transform: translate(-50%, -50%);
+    pointer-events: none; opacity: 0.6; }
+  @keyframes piscar { from { opacity: 0.6; } to { opacity: 1; } }
+</style>
+</head>
+<body>
+  <div id="canvas"></div>
+  <div class="crosshair"></div>
+  <div id="hud">
+    <div class="status">
+      <div><span>FITAS</span><span id="fitasContador">0/4</span></div>
+      <div class="barra"><div class="enchimento" id="enchimentoAdrenalina"></div></div>
+      <div id="statusTexto">Silencio.</div>
+    </div>
+    <div class="velas" id="velas">ENTIDADE: vagueando</div>
+    <div id="legenda">E - ESCONDER-SE</div>
+    <div id="msg">A ENTIDADE ESTA PERTO</div>
+  </div>
+  <div class="sangue" id="sangue"></div>
+  <div class="static" id="static"></div>
+  <div class="vignette" id="vignette"></div>
+
+  <div id="inicio" class="overlay">
+    <h1>ENTIDADE</h1>
+    <p>Um erro esta solto pela casa.<br>
+    Nao ouça passos. Nao tem musica ambiente.<br>
+    Quando estiver perto, o som de adrenalina começa.<br>
+    Corra. Se esconda. Nao deixe encostar em você.</p>
+    <div class="btn" id="btnIniciar">INICIAR</div>
+    <p style="font-size:13px; color:#666;">WASD andar · Shift correr · Mouse mirar · E esconder/sair · ESC soltar mouse</p>
+  </div>
+
+  <div id="final" class="overlay">
+    <h2 id="txtFinal">GAME OVER</h2>
+    <p id="txtDesc">A entidade te encostou.</p>
+    <div class="btn" id="btnReiniciar">REINICIAR</div>
+  </div>
+
+<script type="importmap">
+  { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ======================= ÁUDIO (Web Audio procedural) =======================
+let audioCtx, masterGain;
+let proxSource, proxGain, droneOsc, heartbeatOsc, hg;
+let staticBuf, staticSrc, staticGain;
+let jogoAtivo = false;
+let escondido = false;
+let escondidoEm = null;
+let proximidade = 0;
+
+function iniciarAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.6;
+  masterGain.connect(audioCtx.destination);
+}
+
+// Som de proximidade/adrenalina. So toca quando a entidade esta perto.
+// NUNCA toca som de passo, nunca toca ambiente de terror continuo.
+function somProximidade(intensidade) { // 0..1
+  if (!audioCtx) return;
+  if (proxSource) { try { proxSource.stop(); } catch(e){} proxSource = null; }
+  if (droneOsc) { try { droneOsc.stop(); } catch(e){} droneOsc = null; }
+  if (heartbeatOsc) { try { heartbeatOsc.stop(); } catch(e){} heartbeatOsc = null; }
+  if (staticSrc) { try { staticSrc.stop(); } catch(e){} staticSrc = null; }
+
+  proxSource = audioCtx.createBufferSource();
+  proxSource.loop = true;
+  const len = audioCtx.sampleRate * 2;
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.01;
+  proxSource.buffer = buf;
+  proxGain = audioCtx.createGain();
+  proxGain.gain.value = 0;
+  proxSource.connect(proxGain);
+  proxGain.connect(masterGain);
+  proxSource.start();
+
+  droneOsc = audioCtx.createOscillator();
+  droneOsc.type = 'sawtooth';
+  droneOsc.frequency.setValueAtTime(180 + intensidade * 900, audioCtx.currentTime);
+  const dg = audioCtx.createGain();
+  dg.gain.setValueAtTime(0.02 + intensidade * 0.08, audioCtx.currentTime);
+  droneOsc.connect(dg);
+  dg.connect(masterGain);
+  droneOsc.start();
+
+  heartbeatOsc = audioCtx.createOscillator();
+  heartbeatOsc.type = 'square';
+  hg = audioCtx.createGain();
+  hg.gain.setValueAtTime(0, audioCtx.currentTime);
+  heartbeatOsc.connect(hg);
+  hg.connect(masterGain);
+  heartbeatOsc.start();
+  const bpm = 90 + intensidade * 140;
+  const beatMs = 60000 / bpm;
+  function tick() {
+    if (!jogoAtivo || proximidade <= 0) return;
+    hg.gain.setValueAtTime(0.05 + proximidade * 0.12, audioCtx.currentTime);
+    hg.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.12);
+    setTimeout(tick, beatMs);
+  }
+  tick();
+
+  staticBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.5, audioCtx.sampleRate);
+  const sd = staticBuf.getChannelData(0);
+  for (let i = 0; i < sd.length; i++) sd[i] = Math.random() * 2 - 1;
+  staticSrc = audioCtx.createBufferSource();
+  staticSrc.buffer = staticBuf;
+  staticSrc.loop = true;
+  staticGain = audioCtx.createGain();
+  staticGain.gain.setValueAtTime(proximidade * 0.06, audioCtx.currentTime);
+  staticSrc.connect(staticGain);
+  staticGain.connect(masterGain);
+  staticSrc.start();
+
+  proxGain.gain.exponentialRampToValueAtTime(0.05 + proximidade * 0.25, audioCtx.currentTime + 0.3);
+}
+
+function pararSomProximidade() {
+  proximidade = 0;
+  if (proxSource) { try { proxGain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.4); proxSource.stop(audioCtx.currentTime + 0.6); } catch(e){} proxSource = null; }
+  if (droneOsc) { try { droneOsc.stop(audioCtx.currentTime + 0.5); } catch(e){} droneOsc = null; }
+  if (heartbeatOsc) { try { heartbeatOsc.stop(audioCtx.currentTime + 0.5); } catch(e){} heartbeatOsc = null; }
+  if (staticSrc) { try { staticGain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.4); staticSrc.stop(audioCtx.currentTime + 0.6); } catch(e){} staticSrc = null; }
+}
+
+function tocarJumpscare() {
+  if (!audioCtx) return;
+  pararSomProximidade();
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(120, t);
+  osc.frequency.exponentialRampToValueAtTime(3000, t + 0.8);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.18, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+  osc.connect(g); g.connect(masterGain);
+  osc.start(t); osc.stop(t + 1);
+
+  const ruidosrc = audioCtx.createBufferSource();
+  const rlen = audioCtx.sampleRate * 0.6;
+  const rbuf = audioCtx.createBuffer(1, rlen, audioCtx.sampleRate);
+  const rd = rbuf.getChannelData(0);
+  for (let i = 0; i < rlen; i++) rd[i] = (Math.random() * 2 - 1) * (1 - i / rlen);
+  ruidosrc.buffer = rbuf;
+  const rg = audioCtx.createGain();
+  rg.gain.setValueAtTime(0.4, t);
+  rg.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+  ruidosrc.connect(rg); rg.connect(masterGain);
+  ruidosrc.start(t);
+}
+
+// ======================= Cena Three.js =======================
+const container = document.getElementById('canvas');
+const cena = new THREE.Scene();
+cena.fog = new THREE.FogExp2(0x020204, 0.025);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 1.6, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+container.appendChild(renderer.domElement);
+
+const luzAmbiente = new THREE.AmbientLight(0x404040, 0.35);
+cena.add(luzAmbiente);
+const luzLanterna = new THREE.SpotLight(0xffffff, 4, 16, Math.PI / 6, 0.5, 1);
+luzLanterna.position.set(0, 0, 0);
+luzLanterna.target.position.set(0, 0, -1);
+luzLanterna.castShadow = true;
+luzLanterna.shadow.mapSize.set(512, 512);
+cena.add(luzLanterna); cena.add(luzLanterna.target);
+
+const solo = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x111118, roughness: 0.8, metalness: 0.1 }));
+solo.rotation.x = -Math.PI / 2; solo.receiveShadow = true;
+cena.add(solo);
+const teto = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x08080a }));
+teto.rotation.x = Math.PI / 2; teto.position.y = 3; teto.receiveShadow = true;
+cena.add(teto);
+
+function parede(x, z, w, h, ry) {
+  const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 0.8 }));
+  p.position.set(x, h / 2, z); p.rotation.y = ry || 0;
+  p.castShadow = true; p.receiveShadow = true; cena.add(p); return p;
+}
+parede(0, 0, 20, 3, 0); parede(0, -20, 20, 3, Math.PI);
+parede(-10, -10, 3, 20, Math.PI / 2); parede(10, -10, 3, 20, Math.PI / 2);
+
+function criarSofa(x, z, ry) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 1.2), new THREE.MeshStandardMaterial({ color: 0x221111 }));
+  base.position.y = 0.35; base.castShadow = true; base.receiveShadow = true; g.add(base);
+  const enc = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 0.35), new THREE.MeshStandardMaterial({ color: 0x221111 }));
+  enc.position.set(0, 0.95, -0.45); enc.castShadow = true; enc.receiveShadow = true; g.add(enc);
+  g.position.set(x, 0, z); g.rotation.y = ry || 0; cena.add(g); return g;
+}
+function criarCama(x, z, ry) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.35, 1.5), new THREE.MeshStandardMaterial({ color: 0x1a0a0a }));
+  base.position.y = 0.25; base.castShadow = true; base.receiveShadow = true; g.add(base);
+  const colch = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.25, 1.4), new THREE.MeshStandardMaterial({ color: 0x330000 }));
+  colch.position.y = 0.6; colch.castShadow = true; colch.receiveShadow = true; g.add(colch);
+  g.position.set(x, 0, z); g.rotation.y = ry || 0; cena.add(g); return g;
+}
+function criarArmario(x, z, ry) {
+  const g = new THREE.Group();
+  const corpo = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.7, 0.6), new THREE.MeshStandardMaterial({ color: 0x100a0a }));
+  corpo.position.y = 0.95; corpo.castShadow = true; corpo.receiveShadow = true; g.add(corpo);
+  const porta = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.65, 0.12), new THREE.MeshStandardMaterial({ color: 0x0b0707 }));
+  porta.position.set(0, 0.95, 0.31); porta.castShadow = true; porta.receiveShadow = true; g.add(porta);
+  g.position.set(x, 0, z); g.rotation.y = ry || 0; cena.add(g); return g;
+}
+criarSofa(-6, 2, 0.4);
+criarCama(6, -2, -0.3);
+criarArmario(-5, -6, 0.2);
+criarArmario(7, 4, -0.4);
+criarSofa(5, -6, -0.3);
+
+const escondites = [
+  { tipo: 'armario', pos: new THREE.Vector3(-5, 0.95, -6), raio: 1.4 },
+  { tipo: 'cama', pos: new THREE.Vector3(6, 0.25, -2), raio: 1.6 },
+  { tipo: 'sofa', pos: new THREE.Vector3(-6, 0.35, 2), raio: 1.6 },
+];
+
+const fitaGeo = new THREE.BoxGeometry(0.25, 0.25, 0.05);
+const fitaMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0x331100, emissiveIntensity: 1 });
+const fitas = [];
+let fitasColetadas = 0;
+[new THREE.Vector3(-7, 0.3, 6), new THREE.Vector3(7, 0.3, -7), new THREE.Vector3(0, 0.3, 0), new THREE.Vector3(-8, 0.3, -8)].forEach(p => {
+  const f = new THREE.Mesh(fitaGeo, fitaMat);
+  f.position.copy(p); f.position.y = 0.45;
+  f.castShadow = true; f.receiveShadow = true;
+  cena.add(f);
+  fitas.push({ mesh: f, p, coletada: false });
+});
+
+const portaSaida = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 0.12), new THREE.MeshStandardMaterial({ color: 0x1a0a0a, emissive: 0x220000 }));
+portaSaida.position.set(9.9, 1.1, -0.05);
+portaSaida.receiveShadow = true;
+cena.add(portaSaida);
+let portaAberta = false;
+
+// ======================= Jogador =======================
+const jogadorPos = new THREE.Vector3(0, 1.6, 0);
+let yaw = 0, pitch = 0;
+let ativo = false;
+const teclas = {};
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'KeyE' && jogoAtivo) {
+    if (escondidoEm) { desesconder(); return; }
+    let alvo = null;
+    for (const e2 of escondites) {
+      if (jogadorPos.distanceTo(e2.pos) < e2.raio) { alvo = e2; break; }
+    }
+    if (alvo) esconder(alvo);
+  }
+  if (e.code === 'Escape') document.exitPointerLock();
+  teclas[e.code] = true;
+});
+window.addEventListener('keyup', e => teclas[e.code] = false);
+
+container.addEventListener('click', () => {
+  if (!jogoAtivo) {
+    iniciarAudio();
+    jogoAtivo = true;
+    document.getElementById('inicio').style.display = 'none';
+    container.requestPointerLock();
+  }
+});
+
+document.addEventListener('pointerlockchange', () => { ativo = document.pointerLockElement === container; });
+document.addEventListener('mousemove', e => {
+  if (!ativo) return;
+  yaw -= e.movementX * 0.002;
+  pitch -= e.movementY * 0.002;
+  pitch = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, pitch));
+});
+
+function esconder(alvo) {
+  escondidoEm = alvo;
+  escondido = true;
+  jogadorPos.copy(alvo.pos);
+  jogadorPos.y = 1.6;
+  const leg = document.getElementById('legenda');
+  leg.textContent = 'ESCONDIDO — E para sair';
+  leg.classList.add('visivel');
+}
+function desesconder() {
+  escondidoEm = null;
+  escondido = false;
+  jogadorPos.y = 1.6;
+  const leg = document.getElementById('legenda');
+  leg.textContent = 'E - ESCONDER-SE';
+  leg.classList.remove('visivel');
+}
+
+// ======================= ENTIDADE =======================
+const entidade = new THREE.Group();
+const corpoEnt = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.7, 0.35), new THREE.MeshStandardMaterial({ color: 0x1a0000, emissive: 0x220000, emissiveIntensity: 0.4 }));
+corpoEnt.castShadow = true; corpoEnt.receiveShadow = true;
+entidade.add(corpoEnt);
+const cabeca = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), new THREE.MeshStandardMaterial({ color: 0x0a0000 }));
+cabeca.position.set(0, 0.95, 0); cabeca.castShadow = true;
+entidade.add(cabeca);
+entidade.visible = false;
+cena.add(entidade);
+
+const entPos = new THREE.Vector3();
+const entidadeVagarAlvo = new THREE.Vector3();
+let entidadeAtiva = false;
+let tempoUltimoGlitch = 0;
+let glitchando = false;
+let glitchTimer = 0;
+let entidadeSpawnada = false;
+
+const waypoints = [
+  new THREE.Vector3(-7, 1.6, 6), new THREE.Vector3(7, 1.6, -7), new THREE.Vector3(-7, 1.6, -7),
+  new THREE.Vector3(7, 1.6, 6), new THREE.Vector3(0, 1.6, 0), new THREE.Vector3(-5, 1.6, -5),
+  new THREE.Vector3(5, 1.6, 5), new THREE.Vector3(-8, 1.6, -8), new THREE.Vector3(8, 1.6, 8)
+];
+
+function spawnEntidade() {
+  const frente = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 'YXZ'));
+  const atras = new THREE.Vector3().copy(frente).multiplyScalar(-6).add(jogadorPos);
+  atras.y = 1.6;
+  entidade.position.copy(atras);
+  entPos.copy(atras);
+  entidade.visible = true;
+  entidadeAtiva = true;
+  entidadeSpawnada = true;
+  entidadeVagarAlvo.set(atras.x + (Math.random() - 0.5) * 8, 1.6, atras.z + (Math.random() - 0.5) * 8);
+}
+
+function atualizarEntidade(dt, tempo) {
+  if (!entidadeAtiva) return;
+  const jogadorCopia = new THREE.Vector3().copy(jogadorPos);
+  jogadorCopia.y = 1.6;
+
+  if (escondido) {
+    const dAlvo = entPos.distanceTo(entidadeVagarAlvo);
+    if (dAlvo < 1) {
+      const wp = waypoints[Math.floor(Math.random() * waypoints.length)];
+      entidadeVagarAlvo.set(wp.x, 1.6, wp.z);
+    }
+    const dir = new THREE.Vector3().subVectors(entidadeVagarAlvo, entPos).normalize();
+    entPos.addScaledVector(dir, dt * 1.2);
+    entidade.position.copy(entPos);
+    entidade.lookAt(jogadorCopia);
+    proximidade = 0;
+    pararSomProximidade();
+    return;
+  }
+
+  const distJogador = entPos.distanceTo(jogadorCopia);
+  if (distJogador < 1.0) { gameOver(false); return; }
+
+  const perto = distJogador < 12;
+  if (perto) {
+    proximidade = Math.max(proximidade, 1 - distJogador / 12);
+    somProximidade(proximidade);
+  } else if (proximidade > 0) {
+    pararSomProximidade();
+  }
+
+  if (!glitchando && tempo - tempoUltimoGlitch > 7 + Math.random() * 7) {
+    glitchando = true; glitchTimer = 0; tempoUltimoGlitch = tempo;
+    document.getElementById('static').classList.add('ativo');
+    setTimeout(() => document.getElementById('static').classList.remove('ativo'), 150);
+  }
+  if (glitchando) {
+    glitchTimer += dt;
+    if (glitchTimer < 0.4) {
+      entPos.x += (Math.random() - 0.5) * 0.4;
+      entPos.z += (Math.random() - 0.5) * 0.4;
+      entidade.visible = Math.floor(tempo * 20) % 2 === 0;
+    } else if (glitchTimer < 0.6) {
+      const lado = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 'YXZ'));
+      lado.cross(new THREE.Vector3(0, 1, 0));
+      const snap = new THREE.Vector3().copy(jogadorCopia).addScaledVector(lado, Math.random() < 0.5 ? -4 : 4);
+      snap.y = 1.6;
+      entPos.copy(snap);
+      entidade.visible = true;
+    } else {
+      glitchando = false;
+      entidade.visible = true;
+    }
+  }
+
+  let velocidade = 2.0;
+  if (perto) velocidade = 4.2 + proximidade * 2.5;
+
+  if (!perto) {
+    const dAlvo = entPos.distanceTo(entidadeVagarAlvo);
+    if (dAlvo < 1.5) {
+      const wp = waypoints[Math.floor(Math.random() * waypoints.length)];
+      entidadeVagarAlvo.set(wp.x, 1.6, wp.z);
+    }
+    const dir = new THREE.Vector3().subVectors(entidadeVagarAlvo, entPos).normalize();
+    entPos.addScaledVector(dir, dt * velocidade);
+  } else {
+    const dir = new THREE.Vector3().subVectors(jogadorCopia, entPos).normalize();
+    entPos.addScaledVector(dir, dt * velocidade);
+  }
+
+  entidade.position.copy(entPos);
+  entidade.lookAt(jogadorCopia);
+}
+
+// ======================= Fitas / Porta =======================
+function atualizarFitas() {
+  fitas.forEach(f => {
+    if (f.coletada) return;
+    if (jogadorPos.distanceTo(f.p) < 1.2) {
+      f.coletada = true;
+      f.mesh.visible = false;
+      fitasColetadas++;
+      document.getElementById('fitasContador').textContent = fitasColetadas + '/4';
+      if (fitasColetadas >= 4) {
+        portaAberta = true;
+        portaSaida.material.emissive.setHex(0x442200);
+        portaSaida.material.emissiveIntensity = 2;
+        document.getElementById('legenda').textContent = 'PORTA LIBERADA — SAIA';
+        document.getElementById('legenda').classList.add('visivel');
+      }
+    }
+    if (!f.coletada) {
+      f.mesh.position.y = 0.45 + Math.sin(performance.now() * 0.003) * 0.15;
+      f.mesh.rotation.y += 0.02;
+    }
+  });
+  if (portaAberta && !escondido && jogadorPos.distanceTo(new THREE.Vector3(9.9, 1.6, -0.05)) < 1.6) {
+    gameOver(true);
+  }
+}
+
+// ======================= Movimento jogador =======================
+function atualizarMovimento(dt) {
+  if (escondidoEm) return;
+  const frente = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 'YXZ'));
+  frente.y = 0; frente.normalize();
+  const direita = new THREE.Vector3().crossVectors(frente, new THREE.Vector3(0, 1, 0)).normalize();
+  const acel = (teclas['ShiftLeft'] || teclas['ShiftRight']) ? 6.4 : 3.2;
+  let mx = 0, mz = 0;
+  if (teclas['KeyW']) { mx += frente.x; mz += frente.z; }
+  if (teclas['KeyS']) { mx -= frente.x; mz -= frente.z; }
+  if (teclas['KeyA']) { mx -= direita.x; mz -= direita.z; }
+  if (teclas['KeyD']) { mx += direita.x; mz += direita.z; }
+  const len = Math.sqrt(mx * mx + mz * mz);
+  if (len > 0) { mx /= len; mz /= len; }
+  jogadorPos.add(new THREE.Vector3(mx * acel * dt, 0, mz * acel * dt));
+  jogadorPos.x = Math.max(-9.4, Math.min(9.4, jogadorPos.x));
+  jogadorPos.z = Math.max(-19.4, Math.min(19.4, jogadorPos.z));
+  jogadorPos.y = 1.6;
+  camera.position.copy(jogadorPos);
+}
+
+// ======================= HUD =======================
+function atualizarHUD() {
+  const elMsg = document.getElementById('msg');
+  const elBar = document.getElementById('enchimentoAdrenalina');
+  const elTexto = document.getElementById('statusTexto');
+  const elVig = document.getElementById('vignette');
+  const leg = document.getElementById('legenda');
+  if (proximidade > 0) {
+    elMsg.classList.add('visivel');
+    elBar.style.width = (proximidade * 100) + '%';
+    elTexto.textContent = 'ADRENALINA — A ENTIDADE ESTA PERTO';
+    elVig.classList.add('pulso');
+    let pertoEscondite = false;
+    for (const e2 of escondites) {
+      if (jogadorPos.distanceTo(e2.pos) < e2.raio + 1 && !escondidoEm) { pertoEscondite = true; break; }
+    }
+    if (pertoEscondite) { leg.textContent = 'E - ESCONDER-SE'; leg.classList.add('visivel'); }
+    else { leg.classList.remove('visivel'); }
+  } else {
+    elMsg.classList.remove('visivel');
+    elBar.style.width = '0%';
+    elTexto.textContent = escondido ? 'ESCONDIDO — aguarde' : 'Silencio.';
+    elVig.classList.remove('pulso');
+    leg.classList.remove('visivel');
+  }
+}
+
+// ======================= Loop =======================
+let tempoAnterior = performance.now();
+function loop(tempoAtual) {
+  const agora = tempoAtual;
+  const dt = Math.min((agora - tempoAnterior) / 1000, 0.05);
+  tempoAnterior = agora;
+
+  if (jogoAtivo) {
+    if (!entidadeSpawnada) spawnEntidade();
+    atualizarMovimento(dt);
+    atualizarEntidade(dt, agora / 1000);
+    atualizarFitas();
+    atualizarHUD();
+    luzLanterna.position.copy(camera.position); luzLanterna.position.y += 0.12;
+    const dirLuz = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, 'YXZ'));
+    luzLanterna.target.position.copy(camera.position).addScaledVector(dirLuz, 5);
+    luzLanterna.target.updateMatrixWorld();
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+  }
+
+  renderer.render(cena, camera);
+  requestAnimationFrame(loop);
+}
+
+function gameOver(vitoria) {
+  pararSomProximidade();
+  jogoAtivo = false;
+  document.exitPointerLock();
+  const tela = document.getElementById('final');
+  const h2 = document.getElementById('txtFinal');
+  const p = document.getElementById('txtDesc');
+  if (vitoria) {
+    h2.textContent = 'VOCÊ ESCAPOU';
+    h2.style.color = '#ffcc00';
+    h2.style.textShadow = '0 0 20px #ffcc00';
+    p.textContent = 'As 4 fitas estao com voce. A porta se abriu. Por enquanto, a entidade sumiu.';
+  } else {
+    tocarJumpscare();
+    document.getElementById('sangue').classList.add('ativo');
+    h2.textContent = 'GAME OVER';
+    h2.style.color = '#ff2222';
+    h2.style.textShadow = '0 0 25px #ff2222';
+    p.textContent = 'A entidade te encostou.';
+  }
+  tela.style.display = 'flex';
+}
+
+document.getElementById('btnReiniciar').addEventListener('click', () => { location.reload(); });
+
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
